@@ -113,7 +113,7 @@ Run refusals (HTTP 200, body `code`; all charge nothing except the 400 case belo
 | 409 | `MATCHING(source)` | Run source differs from the quote | Fix the source, or new quote |
 | 409 | `MATCHING(params)` | Data differs from the quote | Send exactly the quoted data, or new quote |
 | 409 | `MATCHING(charge)` | Price or free-ticket status changed since the quote | New quote, show the new price |
-| 409 | `QUOTA_EXCEEDED` | Saved-motion library is full | User deletes saved generated motions in the web studio, then re-run the same quote (new quote if it expired) |
+| 409 | `QUOTA_EXCEEDED` | Saved-motion library is full | User deletes saved generated motions with the x on a motion card in the studio's Generated tab, then re-run the same quote (new quote if it expired) |
 | 400 | no `unsupported by motion api` | Input rejected by the api before any charge | Fix the input, new quote |
 | 400 | `unsupported by motion api` | **Charged, then refunded**: the motion server refused the input (T2M duration out of range, `trimStart` alone, a video over 60 s). The quote is spent | Fix the input, get a new quote, ask the user again |
 
@@ -152,7 +152,7 @@ echo "$STATE"
 
 After `DONE` the server saves the result to the user's library by itself. `generatedMotionId` and `librarySavedAt` appear later (about 15 s on dev; poll once more). The job download link works 24 hours; the library copy stays.
 
-On a DONE job, `errorCode == GEN_LIBRARY_SAVE_FAILED` means the motion exists but saving to the library failed. `errorParams.reason == "quota_exceeded"` = the library is full: the user deletes saved generated motions in the web studio. Any other reason: the server is retrying (every 5 minutes for 24 hours). Download by job id meanwhile.
+On a DONE job, `errorCode == GEN_LIBRARY_SAVE_FAILED` means the motion exists but saving to the library failed: the server is retrying (every 5 minutes for 24 hours). Download by job id meanwhile. A full library does not cause this: finished jobs are saved even past 100 MiB, and only new runs are refused (409 `QUOTA_EXCEEDED`).
 
 On a REFUNDED job, `GEN_TRACK_LOST` = V2M did not find the chosen person in most of the video: shorten the range or pick them at another moment (`targetAtSec` with `targetBbox`), then new quote. Any other `errorCode`: show `error` to the user.
 
@@ -342,7 +342,7 @@ Fields: `id`, `currency`, `payAmount` (price in the smallest unit: **KRW in won,
 
 ### Licenses and store pages
 
-What each license allows is not in the API: it is UI text of the web store (locale file `locales/en.json`, `licenseScopeInfo*` and the support FAQ), so tell the user it comes from the store and point to the pages. Standard: 1 worker; live streaming, YouTube, Shorts and SNS videos (including platform ad revenue and donations); games or apps distributed for free (including ad revenue). Commercial: several workers in the same organization; ads, PPL or sponsored content for an advertiser; paid games and apps; offline concerts; selling or giving motion inside a game or service. Under every license, selling or handing out the original motion files (FBX etc.) to others is not allowed. You choose the license at each purchase, and a Standard purchase can be upgraded to Commercial later for the price difference. Motions made by T2M or V2M are not under Standard or Commercial: their use is set by Article 5-2 of the Terms of Service (generated results can be used commercially, the generated files themselves cannot be sold or shared). The terms are not repeated in this file; for anything beyond the lines above send the user to the pages below.
+What each license allows is not in the API: it is UI text of the web store (locale file `locales/en.json`, `licenseScopeInfo*` and the support FAQ), so tell the user it comes from the store and point to the pages. Standard: 1 worker; live streaming, YouTube, Shorts and SNS videos (including platform ad revenue and donations); games or apps distributed for free (including ad revenue). Commercial: several workers in the same organization; ads, PPL or sponsored content for an advertiser; paid games and apps; offline concerts; selling or giving motion inside a game or service. Under every license, selling or handing out the original motion files (FBX etc.) to others is not allowed. You choose the license at each purchase, and a Standard purchase can be upgraded to Commercial later for the current Commercial price minus what was paid for Standard (a motion received free costs the full Commercial price once the free period is over). Motions made by T2M or V2M are not under Standard or Commercial: their use is set by Article 5-2 of the Terms of Service (generated results can be used commercially, the generated files themselves cannot be sold or shared). The terms are not repeated in this file; for anything beyond the lines above send the user to the pages below.
 
 A free motion (`totalPrice` 0) is still bought with a license: the order records the license chosen for that product, and free products are not treated specially there. On dev both STANDARD and COMMERCIAL showed `totalPrice` 0 for the free motions checked (`price` equals `discount`). What use a free motion allows is not documented here: send the user to the product page and the support page below.
 
@@ -514,7 +514,7 @@ Reply `data`: `{token, kind, status, serverStatus, progress, queuePosition, erro
 | Body 400 without `unsupported by motion api` | Input rejected | Read `error`, fix. Not charged |
 | Body 400 with `unsupported by motion api` | Charged, then refunded; quote spent | Fix the input, new quote |
 | Body 404 | Not found, belongs to another account, or unknown quote | Check the id |
-| Body 409 `QUOTA_EXCEEDED` | Library full, not charged | User deletes saved generated motions, then re-run the same quote |
+| Body 409 `QUOTA_EXCEEDED` | Library full, not charged | User deletes saved generated motions with the x on a motion card in the studio's Generated tab, then re-run the same quote |
 | Body 409 `MATCHING(...)` | Run differs from quote | See the run refusal table |
 | Body 409 on retarget | 2 jobs already running | Wait for one to finish |
 | Body 409 on character upload/save | Character slots full | User deletes one in the web studio |
