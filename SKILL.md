@@ -158,12 +158,12 @@ This file does not repeat call details. Scenarios point to a section of `referen
 
 ### 14. The library is full
 
-- User says: nothing; a run returned 409 `QUOTA_EXCEEDED`, or a `DONE` job has `errorParams.reason == "quota_exceeded"`.
+- User says: nothing; a run returned 409 `QUOTA_EXCEEDED` (the library already holds 100 MiB or more).
 - Look up: saved-motion usage (`quota.usedBytes` of `limitBytes`, 100 MiB) (reference: Lists and reads (free GET)).
-- Confirm: ask the user to delete saved motions in the web studio. You cannot delete.
+- Confirm: ask the user to delete saved generated motions with the x on a motion card in the studio's Generated tab. You cannot delete.
 - Run: after they say it is done, run the same quote again (new quote if it expired).
 - Before "done": the job exists and the motion appears in the library.
-- Trap: a refused run was not charged. A finished job still downloads by job id for 24 hours while the library is full.
+- Trap: a refused run was not charged. A full library never stops a finished job from being saved; it only refuses new runs.
 
 ---
 
