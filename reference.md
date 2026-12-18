@@ -114,6 +114,7 @@ Run refusals (HTTP 200, body `code`; all charge nothing except the 400 case belo
 | 409 | `MATCHING(params)` | Data differs from the quote | Send exactly the quoted data, or new quote |
 | 409 | `MATCHING(charge)` | Price or free-ticket status changed since the quote | New quote, show the new price |
 | 409 | `QUOTA_EXCEEDED` | Saved-motion library is full | User deletes saved generated motions with the x on a motion card in the studio's Generated tab, then re-run the same quote (new quote if it expired) |
+| 400 | `rightsConfirmed is mismatched` | The run was sent without the rights confirmation part; nothing charged, the quote is not spent | Ask the user whether they have the right to use the video and its choreography. Do not add the part and resend without asking. If yes, run again with the same quote (it stays valid until it expires) |
 | 400 | no `unsupported by motion api` | Input rejected by the api before any charge | Fix the input, new quote |
 | 400 | `unsupported by motion api` | **Charged, then refunded**: the motion server refused the input (T2M duration out of range, `trimStart` alone, a video over 60 s). The quote is spent | Fix the input, get a new quote, ask the user again |
 
@@ -239,7 +240,7 @@ jq --arg url "$VIDEO_URL" '{source:"v2m", params:(. + {url:$url})}' $W/data.json
 H=$(xs $W/quote.json "$XSTAGE_API/v1/generation/quotes" -H 'Content-Type: application/json' -d @$W/quote-req.json)
 # after the user agrees to the price:
 H=$(xs $W/run.json --max-time 600 -X POST "$XSTAGE_API/v1/generated-motions/v2m/jobs" -H "Idempotency-Key: $(jq -r '.data.quoteId' $W/quote.json)" \
-  -F "data=<$W/data.json;type=application/json" --form-string "url=$VIDEO_URL")
+  -F "data=<$W/data.json;type=application/json" --form-string "url=$VIDEO_URL" --form-string "rightsConfirmed=true")
 ```
 
 ### File
@@ -252,12 +253,13 @@ jq --arg sha "$SHA" '{source:"v2m", params:(. + {fileSha256:$sha})}' $W/data.jso
 H=$(xs $W/quote.json "$XSTAGE_API/v1/generation/quotes" -H 'Content-Type: application/json' -d @$W/quote-req.json)
 # after the user agrees to the price:
 H=$(xs $W/run.json --max-time 600 -X POST "$XSTAGE_API/v1/generated-motions/v2m/jobs" -H "Idempotency-Key: $(jq -r '.data.quoteId' $W/quote.json)" \
-  -F "data=<$W/data.json;type=application/json" -F "file=@$VIDEO")
+  -F "data=<$W/data.json;type=application/json" -F "file=@$VIDEO" --form-string "rightsConfirmed=true")
 ```
 
 Rules:
 
 - A run timeout means the outcome is unknown: follow "Lost connection". Do not retry the POST yourself.
+- Send `rightsConfirmed=true` only after the user confirms they have the right to use the video and its choreography, or have permission. Without it the server refuses the run before any credits are charged. It is a separate form part, not a field of `data`, and the quote does not take it.
 - The file must hash to the quoted SHA-256. The run data equals the quote params minus `url`/`fileSha256`.
 - The first V2M of an account can be free (`free: true`, `v2mFreeAvailable`). Still tell the user.
 - A failed submit (for example a file over 100 MiB) is refunded on the spot, free ticket included, and the quote is spent. After a 60 s server timeout the motion server may still run the job; the next submit can get 429 (one V2M per user at a time).
@@ -511,6 +513,7 @@ Reply `data`: `{token, kind, status, serverStatus, progress, queuePosition, erro
 | HTTP 500 / timeout / drop on a run | Charge unknown | "Lost connection" steps; same quoteId and data returns the same job |
 | HTTP 500 on a GET | Server error | Retry twice, then report |
 | HTTP 500 on `/v1/products/**` | Not usable with a personal token | Not available |
+| Body 400 `rightsConfirmed is mismatched` | The run was sent without the rights confirmation part; nothing charged, the quote is not spent | Do not add the part and resend without asking the user about the video rights. If yes, run again with the same quote (it stays valid until it expires) |
 | Body 400 without `unsupported by motion api` | Input rejected | Read `error`, fix. Not charged |
 | Body 400 with `unsupported by motion api` | Charged, then refunded; quote spent | Fix the input, new quote |
 | Body 404 | Not found, belongs to another account, or unknown quote | Check the id |
