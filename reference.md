@@ -9,11 +9,11 @@ Call shapes, fields, limits and error codes for the Xstage API. The scenarios th
 - Generate motion from text (T2M) or from a video file or YouTube/TikTok link (V2M). Paid.
 - Follow generation jobs, list recent jobs, download results (BVH, FBX).
 - List saved generated motions, purchased motions, studio clips.
-- List and upload rigged characters, retarget a motion onto one, follow the retarget job.
+- List, upload and delete rigged characters, retarget a motion onto one, follow the retarget job.
 
 ## What you cannot do
 
-Any path outside the server's allow list returns HTTP 403 for a personal token (a call whose permission bundle is switched off on the token also gets 403: see Common failures): subscriptions and saved-card charges, cancelling or refunding orders, downloading a purchased FBX, deleting characters or clips, editing bone matching, managing tokens. Do not try other paths. Say it is not available and point to the web studio.
+Any path outside the server's allow list returns HTTP 403 for a personal token (a call whose permission bundle is switched off on the token also gets 403: see Common failures): subscriptions and saved-card charges, cancelling or refunding orders, downloading a purchased FBX, deleting clips, editing bone matching, managing tokens. Do not try other paths. Say it is not available and point to the web studio.
 
 Store search is not blocked, but it is a public API that you call without the token (see "Store (public, no token)"). Buying a motion and opening a payment link are allowed only with the token's purchase and charge-link permissions switched on ("Buy a motion", "Top up link"). Allowed and documented in "Other allowed calls" below: retarget result download, export jobs (`/v1/studio/jobs`), purchased-motion GLB, `GET /custom-characters/{id}`.
 
@@ -358,14 +358,23 @@ Pages for the user (language codes are the app's locale files `en`, `ko`, `jp`, 
 
 Not run on dev when this file was written; read bodies and codes carefully the first time.
 
-Upload a rigged character (`.vrm .fbx .pmx .glb`, or `.zip` with textures, up to 256 MB). Do not send `temporary`: the upload takes a saved slot at once (limit in `/v1/studio/limits`; body 409 = slots full, the user deletes one in the web studio). A FAILED conversion still holds its slot and the token cannot delete it. A file without a skeleton (`conversionErrorParams.reason == "no_armature"`) cannot be retargeted; the user rigs it in the web studio. `config` must be present as `{}`.
+Upload a rigged character (`.vrm .fbx .pmx .glb`, or `.zip` with textures, up to 256 MB). Do not send `temporary`: the upload takes a saved slot at once (limit in `/v1/studio/limits`; body 409 = slots full, see "Slots full" below). A FAILED conversion does not hold a slot. A file without a skeleton (`conversionErrorParams.reason == "no_armature"`) cannot be retargeted; the user rigs it in the web studio. `config` must be present as `{}`.
 
 ```sh
 H=$(xs $W/up.json --max-time 600 -X POST "$XSTAGE_API/custom-characters" -F "sourceFile=@$FILE" --form-string "name=$NAME" --form-string 'config={}')
 ok $H $W/up.json && jq '.data | {id, temporary, conversionStatus}' $W/up.json
 ```
 
-If the reply says `temporary: true`, `POST /custom-characters/{id}/save` puts it in a slot. Then poll `GET /v1/studio/characters/{id}` every 30 s until `conversionStatus` is `DONE` (`PENDING` and `CONVERTING` mean wait; `FAILED` has `conversionErrorCode`). Restart a failed conversion with `POST /v1/studio/characters/{id}/convert` (not for `no_armature`).
+If the reply says `temporary: true`, `POST /custom-characters/{id}/save` puts it in a slot. Then poll `GET /v1/studio/characters/{id}` every 30 s until `conversionStatus` is `DONE` (`PENDING` and `CONVERTING` mean wait; `FAILED` has `conversionErrorCode`). Restart a failed conversion with `POST /v1/studio/characters/{id}/convert` (not for `no_armature`); the restart puts a saved character back in a slot, so it can also answer 409.
+
+**Slots full.** A character holds a slot when it is saved (`temporary` is false) and its `conversionStatus` is not `FAILED`. An upload, a save or a restarted conversion that needs a slot when none is free answers HTTP 200 with body code 409, `errorCode` `CHARACTER_LIMIT_EXCEEDED` and `errorParams` `{limit, characters}`: `characters` lists the characters that hold the slots (`{id, name, createdAt}`, newest first). Nothing was uploaded or changed. Show the user those names and ask which one to delete; never pick one yourself. After the user names one and says yes, delete it and send the refused call again.
+
+```sh
+jq '.errorParams | {limit, characters}' $W/up.json   # on body 409 CHARACTER_LIMIT_EXCEEDED
+H=$(xs $W/del.json -X DELETE "$XSTAGE_API/custom-characters/$ID"); ok $H $W/del.json && echo deleted
+```
+
+`DELETE /custom-characters/{id}` removes the character and its files and cannot be undone: run it only for an id the user chose, after a yes. Body 404 = unknown id or another account's character; body 400 = a preset (presets cannot be deleted).
 
 **The server checks neither the conversion state nor Hips before a retarget, so this check is the only guard.** Submit only if `conversionStatus` is `DONE`, the character is not a preset, `body.hips` is set, and no bone is used twice. Duplicates count across `body`, `fingers`, `spineChain` and `neckChain`:
 
@@ -520,7 +529,7 @@ Reply `data`: `{token, kind, status, serverStatus, progress, queuePosition, erro
 | Body 409 `QUOTA_EXCEEDED` | Library full, not charged | User deletes saved generated motions with the x on a motion card in the studio's Generated tab, then re-run the same quote |
 | Body 409 `MATCHING(...)` | Run differs from quote | See the run refusal table |
 | Body 409 on retarget | 2 jobs already running | Wait for one to finish |
-| Body 409 on character upload/save | Character slots full | User deletes one in the web studio |
+| Body 409 `CHARACTER_LIMIT_EXCEEDED` on character upload, save or convert | Character slots full, nothing changed | Show the names in `errorParams.characters`, ask which one to delete, delete it after a yes, send the call again ("Characters and retargeting") |
 | Body 480 `MCP_DAILY_PURCHASE_LIMIT` | Token's daily purchase limit (UTC day) would be passed; order stays WAITING, nothing charged | Tell the user `limit`, `today`, `amount` as written. Do not split the purchase. Only the user raises the limit on the web |
 | Body 400 `AMOUNT is mismatched` | Complete `amount` is not the order's `credit`; order stays WAITING | New order, say the new `credit`, ask again |
 | Body 400 `COMPLETED state is invalid` | The order is already completed (repeat or simultaneous complete) | Do not call complete again; read `GET /products/orders/{id}` `state` |

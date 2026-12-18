@@ -185,7 +185,7 @@ This file does not repeat call details. Scenarios point to a section of `referen
 - Confirm: the name, and that it takes a saved slot at once.
 - Run: upload, save if the reply says temporary, poll the character every 30 s (reference: Characters and retargeting).
 - Before "done": `conversionStatus` is `DONE`.
-- Trap: a `FAILED` conversion still holds its slot and the token cannot delete it. `no_armature` means no skeleton; the user rigs it in the web studio. `config` must be sent as `{}`. Slots full (409): the user deletes one on the web.
+- Trap: a `FAILED` conversion does not hold a slot, so deleting it frees nothing. `no_armature` means no skeleton; the user rigs it in the web studio. `config` must be sent as `{}`. Slots full (409): nothing was uploaded. Show the user the names in `errorParams.characters`, ask which one to delete, delete it only after a yes (it cannot be undone), then send the upload again.
 
 ### 17. Put a motion on my character (retarget)
 
