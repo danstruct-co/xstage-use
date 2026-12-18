@@ -84,7 +84,7 @@ ok $H $W/quote.json && jq '.data | {quoteId, cost, free, balanceAfter, expiresAt
 
 Dev output: `cost: 15.0`. The quote is valid 5 minutes. `balanceAfter < 0` means not enough credits: tell the user, do not run.
 
-**The quote does not check all inputs.** A `duration` of 30 gets a normal quote. At run it is charged, the motion server refuses it, the credits are refunded, and the quote is spent. Check every limit below before quoting (T2M duration 0.5 to 10).
+**The quote does not check all inputs.** A `duration` of 30 gets a normal quote. At run the server refuses it with 400 before any charge, and the quote is not spent. Check every limit below before quoting (T2M duration 0.5 to 10).
 
 The run `data` fields: T2M `prompt`, `duration`, optional `seed`, `enhancePrompt`. The quote `params` is the same fields plus `url` or `fileSha256` for V2M.
 
@@ -115,8 +115,8 @@ Run refusals (HTTP 200, body `code`; all charge nothing except the 400 case belo
 | 409 | `MATCHING(charge)` | Price or free-ticket status changed since the quote | New quote, show the new price |
 | 409 | `QUOTA_EXCEEDED` | Saved-motion library is full | User deletes saved generated motions with the x on a motion card in the studio's Generated tab, then re-run the same quote (new quote if it expired) |
 | 400 | `rightsConfirmed is mismatched` | The run was sent without the rights confirmation part; nothing charged, the quote is not spent | Ask the user whether they have the right to use the video and its choreography. Do not add the part and resend without asking. If yes, run again with the same quote (it stays valid until it expires) |
-| 400 | no `unsupported by motion api` | Input rejected by the api before any charge | Fix the input, new quote |
-| 400 | `unsupported by motion api` | **Charged, then refunded**: the motion server refused the input (T2M duration out of range, `trimStart` alone, a video over 60 s). The quote is spent | Fix the input, get a new quote, ask the user again |
+| 400 | no `unsupported by motion api` (for example `duration` outside 0.5 to 10 on T2M) | Input rejected by the api before any charge; the quote is not spent | Fix the input and get a new quote (the run data must equal the quoted params), ask the user again |
+| 400 | `unsupported by motion api` | **Charged, then refunded**: the motion server refused the input (`trimStart` alone, a video over 60 s). The quote is spent | Fix the input, get a new quote, ask the user again |
 
 HTTP 402 = not enough credits. HTTP 429: read the body `error`. `too many requests` = the rate limit; nothing was charged and the quote is still alive: wait a minute, run again once. `motion service busy` (also when a V2M is already running) = it was charged, refunded, and the quote is spent: wait, then get a new quote.
 
