@@ -317,12 +317,12 @@ One product, with a license (the price is 3 times for `COMMERCIAL`):
 
 ```sh
 H=$(xp $W/d.json "$XSTAGE_API/v1/products/$PRODUCT_ID?licenseType=COMMERCIAL")
-ok $H $W/d.json && jq '.data | {id, name: .en.name, type, price, discount, totalPrice, standard: .displayAmountsByLicense.STANDARD, commercial: .displayAmountsByLicense.COMMERCIAL, formats: .supportedFormats, preview: [.contents[] | {mp4File, thumbnail, duration}]}' $W/d.json
+ok $H $W/d.json && jq '.data | {id, name: .en.name, type, price, discount, totalPrice, standard: .displayAmountsByLicense.STANDARD, commercial: .displayAmountsByLicense.COMMERCIAL, formats: .supportedFormats, preview: [.contents[] | {id, hasPreviewVideo, thumbnail, duration}]}' $W/d.json
 ```
 
 Dev: product 32052 is 1800 for STANDARD and 5400 for COMMERCIAL, formats `FBX ANIM BIP GLB MMD`. `price`, `discount` and `totalPrice` follow the `licenseType` you pass (no value = STANDARD). `totalPrice` is `price - discount`. A missing id is HTTP 200 with body code 404.
 
-Preview: `contents[].mp4File` is a public video URL (some products have `null`; then use `thumbnail`). Other public lists:
+Preview: `contents[].hasPreviewVideo` says whether the content has a preview video; when it is `false`, use `thumbnail`. Do not use the old `mp4File` field (it is being removed). The video itself is played on the store product page, so give the user that page link (below) instead of a video URL: the signed video URLs the page uses stop working about 10 minutes after they are issued. Other public lists:
 
 ```sh
 H=$(xp $W/c.json "$XSTAGE_API/content_categories"); ok $H $W/c.json && jq '[.data[] | {id, name: .en.name}]' $W/c.json
