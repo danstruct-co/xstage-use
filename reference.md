@@ -13,7 +13,7 @@ Call shapes, fields, limits and error codes for the Xstage API. The scenarios th
 
 ## What you cannot do
 
-Any path outside the server's allow list returns HTTP 403 for a personal token (a call whose permission bundle is switched off on the token also gets 403: see Common failures): subscriptions and saved-card charges, cancelling or refunding orders, downloading a purchased FBX, deleting clips, editing bone matching, managing tokens. Do not try other paths. Say it is not available and point to the web studio.
+Any path outside the server's allow list returns HTTP 403 for a personal token (a call whose permission bundle is switched off on the token also gets 403, and a suspended account gets 403 with body `error` `USER_SUSPENDED`: see Common failures): subscriptions and saved-card charges, cancelling or refunding orders, downloading a purchased FBX, deleting clips, editing bone matching, managing tokens. Do not try other paths. Say it is not available and point to the web studio.
 
 Store search is not blocked, but it is a public API that you call without the token (see "Store (public, no token)"). Buying a motion and opening a payment link are allowed only with the token's purchase and charge-link permissions switched on ("Buy a motion", "Top up link"). Allowed and documented in "Other allowed calls" below: retarget result download, export jobs (`/v1/studio/jobs`), purchased-motion GLB, `GET /custom-characters/{id}`.
 
@@ -58,7 +58,7 @@ H=$(xs $W/x.json "$XSTAGE_API/credits/info"); ok $H $W/x.json && jq '.data | {ba
 ## Rules (read before any call)
 
 1. **HTTP 200 does not mean success.** Most errors are HTTP 200 with body `{"code": 404, "message": "...", "error": "..."}`. Success is `.code == 200`. Use `ok` before touching `.data`. A null `data` is a missing key.
-2. Real HTTP codes: 400 (broken JSON, missing `data` part, bad enum value; the body may not be an envelope), 401 (bad token), 402 (not enough credits), 403 (path not allowed), 413 (file too large), 429 (rate limit or busy), 500 (server error, dropped connection, 60 s server timeout), 503. A body `code` of 500 also exists. Always look at the HTTP status, not only the body.
+2. Real HTTP codes: 400 (broken JSON, missing `data` part, bad enum value; the body may not be an envelope), 401 (bad token), 402 (not enough credits), 403 (path not allowed, permission switched off, or body `error` `USER_SUSPENDED` for a suspended account), 413 (file too large), 429 (rate limit or busy), 500 (server error, dropped connection, 60 s server timeout), 503. A body `code` of 500 also exists. Always look at the HTTP status, not only the body.
 3. **HTTP 500, timeout or dropped connection on a paid run: you do not know if credits were charged.** Do not get a new quote. Check the job list (see "Lost connection"). Calling the run again with the same quoteId and the same data returns the same job and never charges twice.
 4. **A used-up quote cannot run again.** If a run was charged and then refused by the motion server (429, 503, 5xx, 4xx), the credits come back, but the quote is spent. The same quoteId returns code 200 with state `REFUNDED` and does not run again. Get a new quote and ask the user again.
 5. **Never auto-retry a POST.** Retry only GETs, only on 5xx or network failure, at most twice. Never retry a body-code failure.
@@ -410,7 +410,7 @@ H=$(xs $W/rt-st.json "$XSTAGE_API/v1/studio/retarget/$TOKEN"); ok $H $W/rt-st.js
 
 Needs the purchase permission on the token (off at first; the user switches it on on the token page of the web account menu, you cannot). A purchase is two calls: create an order (no credits move: this is the quote) and complete it (credits are charged). Search the store without the token first ("Store (public, no token)"); an anonymous price is the list price, so only the `credit` of the create reply is the real amount.
 
-Errors here follow the same rule as everywhere: HTTP 200 with the body `code`; only a switched-off permission is a real HTTP 403 (body `{"status":403,"error":"Forbidden",...}`, not an envelope). Reads (order, coupons) work without the permission.
+Errors here follow the same rule as everywhere: HTTP 200 with the body `code`; the only real HTTP 403s are a switched-off permission (body `{"status":403,"error":"Forbidden",...}`, not an envelope) and a suspended account (envelope with `error` `USER_SUSPENDED`). Reads (order, coupons) work without the permission.
 
 Coupons (optional, free; use only a coupon the user chose; the reply shape was not checked, read it with `jq '.data'`):
 
@@ -424,7 +424,7 @@ ok $H $W/cp.json && jq '.data' $W/cp.json
 ```sh
 jq -n --argjson id "$PRODUCT_ID" '{orders:[{productId:$id, licenseType:"STANDARD"}]}' > $W/ord.json
 H=$(xs $W/ord-out.json -X POST "$XSTAGE_API/products/orders" -H 'Content-Type: application/json' -d @$W/ord.json)
-if [ "$H" = 403 ]; then echo "purchase permission is off"; elif ok $H $W/ord-out.json; then jq '.data | {id, name, price, discount, credit, state}' $W/ord-out.json; else echo "create failed: HTTP $H"; jq -c '{code,error}' $W/ord-out.json; fi
+if [ "$H" = 403 ]; then if [ "$(jq -r '.error' $W/ord-out.json)" = USER_SUSPENDED ]; then echo "account is suspended: stop, tell the user the account is suspended and to email xstage@danstruct.co"; else echo "purchase permission is off"; fi; elif ok $H $W/ord-out.json; then jq '.data | {id, name, price, discount, credit, state}' $W/ord-out.json; else echo "create failed: HTTP $H"; jq -c '{code,error}' $W/ord-out.json; fi
 ```
 
 Dev reply (a free motion): `{"code":200,"data":{"id":"202611240CZPX","name":"...","price":510,"discount":510,"totalPrice":0,"credit":0,"state":"WAITING",...}}`. `credit` is the amount that will really be charged (0 for a free motion). `totalPrice` is not the charge. Tell the user `credit` and the balance after (`/credits/info`), and wait for a separate final yes.
@@ -463,7 +463,7 @@ Needs the charge-link permission on the token (off at first; the user switches i
 ```sh
 jq -n --argjson id "$PACKAGE_ID" '{creditPackageId:$id}' > $W/ck.json
 H=$(xs $W/ck-out.json -X POST "$XSTAGE_API/credits/orders/checkout" -H 'Content-Type: application/json' -d @$W/ck.json)
-if [ "$H" = 403 ]; then echo "charge-link permission is off"; elif ok $H $W/ck-out.json; then jq '.data | {orderId, checkoutUrl, sessionId}' $W/ck-out.json; else echo "checkout failed: HTTP $H"; jq -c '{code,error}' $W/ck-out.json; fi
+if [ "$H" = 403 ]; then if [ "$(jq -r '.error' $W/ck-out.json)" = USER_SUSPENDED ]; then echo "account is suspended: stop, tell the user the account is suspended and to email xstage@danstruct.co"; else echo "charge-link permission is off"; fi; elif ok $H $W/ck-out.json; then jq '.data | {orderId, checkoutUrl, sessionId}' $W/ck-out.json; else echo "checkout failed: HTTP $H"; jq -c '{code,error}' $W/ck-out.json; fi
 ```
 
 Dev reply (USD package 10): `{"code":200,"data":{"orderId":"20261125135XOXH","checkoutUrl":"https://test.checkout.dodopayments.com/...","sessionId":"cks_..."}}` (dev gives a Dodo test address). Give `checkoutUrl` to the user and do not open it yourself. A KRW package id is refused with `{"code":400,"error":"CREDIT_PACKAGE_DODO_CHECKOUT(id=5) is mismatched. [required: USD, current: KRW]"}`: give the charge page and read the balance instead. An unknown package id is `{"code":404,"error":"[CREDIT_PACKAGE(0)] not found."}`. With the permission off the call answers HTTP 403. Checkout counts in the purchase rate limit.
@@ -511,7 +511,8 @@ Reply `data`: `{token, kind, status, serverStatus, progress, queuePosition, erro
 | HTTP 400 | Broken JSON, missing `data` part, bad enum value (for example lowercase library `format`) | Fix the request. Not charged |
 | HTTP 401 | Token invalid, expired or revoked | Stop. User issues a new token and re-exports `XSTAGE_TOKEN` |
 | HTTP 402 | Not enough credits | Not charged. User tops up on the web. Do not retry |
-| HTTP 403 | Path outside the allow list, or the call's permission bundle is switched off on the token (same look) | A call documented here that gets 403: the user must switch that permission on, on the token page of the web account menu (purchase and charge link start off). Not documented here: not available. Never try variants |
+| HTTP 403 with body `error` `USER_SUSPENDED` (an envelope: `{"code":403,"error":"USER_SUSPENDED",...}`, not the default `Forbidden` body) | The account is suspended. The token is fine and no permission switch fixes it | Stop. Do not touch the token or its permissions and do not retry or look for a workaround. Tell the user the account is suspended and to email xstage@danstruct.co. Seen on dev with a suspended test account: `GET /credits/info`, `GET /v1/studio/motions` and `POST /products/orders` (purchase permission on) all answered HTTP 403 `{"code":403,"message":"Server Error","data":null,"error":"USER_SUSPENDED"}`; after the account was reactivated the same read answered 200 |
+| HTTP 403 with a body `error` that is not `USER_SUSPENDED` | Path outside the allow list, or the call's permission bundle is switched off on the token (same look) | A call documented here that gets 403: the user must switch that permission on, on the token page of the web account menu (purchase and charge link start off). Not documented here: not available. Never try variants |
 | HTTP 413 | File over the limit | Smaller file |
 | HTTP 429 | Body `too many requests`: rate limit, quote alive. Body `motion service busy`: refunded, quote spent | Wait a minute; new quote only in the second case |
 | HTTP 429 on create order, complete order or top-up link (body `{"code":429,"error":"too many requests"}`) | Purchase group: 5/min, 30/hour, 100/day per user; a refused call counts too | Wait. Do not repeat the call |
