@@ -216,7 +216,7 @@ This file does not repeat call details. Scenarios point to a section of `referen
 - Confirm: file name and folder (never overwrite without asking).
 - Run: download to a `.part` file, check the first bytes, then move (reference: Other allowed calls > Retarget result download).
 - Before "done": the file starts with `Kaydara FBX Binary` and exists at the final path.
-- Trap: never pass `isRemove=true`: the retargeter deletes the file after sending. The result is kept about an hour; a 410 means it is gone and the retarget must be submitted again (ask first if the motion is a purchased one). Use only a token from your own submit. Not exercised on dev (only the 404 for an unknown token).
+- Trap: never pass `isRemove=true`: the retargeter deletes the file after sending. The result is kept about a day; a 410 means it is gone and the retarget must be submitted again (ask first if the motion is a purchased one). Use only a token from your own submit. Not exercised on dev (only the 404 for an unknown token).
 
 ### 20. Get the GLB of a purchased motion
 

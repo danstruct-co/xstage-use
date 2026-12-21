@@ -404,7 +404,7 @@ ok $H $W/rt-out.json && TOKEN=$(jq -r '.data.taskId' $W/rt-out.json)
 H=$(xs $W/rt-st.json "$XSTAGE_API/v1/studio/retarget/$TOKEN"); ok $H $W/rt-st.json && jq '.data | {status, progress, errorCode, errorMessage}' $W/rt-st.json
 ```
 
-`status` is `queued`, `processing`, `completed` or `failed`. At most 2 retarget jobs run at a time (body 409: wait). `errorCode` starting with `RETARGET_CONFIG` = bone matching rejected. A status call with a token that is not yours or has expired gives body 403. When `completed`, download the FBX with the retarget result download call in "Other allowed calls" (the retargeter keeps the result about an hour). Generated motions may lose foot contact after retargeting; say so.
+`status` is `queued`, `processing`, `completed` or `failed`. At most 2 retarget jobs run at a time (body 409: wait). `errorCode` starting with `RETARGET_CONFIG` = bone matching rejected. A status call with a token that is not yours or has expired gives body 403. When `completed`, download the FBX with the retarget result download call in "Other allowed calls" (the retargeter keeps the result for about a day). Generated motions may lose foot contact after retargeting; say so.
 
 ## Buy a motion (purchase permission)
 
@@ -483,7 +483,7 @@ Only the checks marked "dev" were actually run.
 
 ### Retarget result download
 
-`GET /products/library/retarget/{taskId}/download`. `taskId` is the `taskId` from the retarget submit. Reply is the FBX file itself (`application/octet-stream`, `retarget_{taskId}.fbx`). Failures are HTTP 200 + envelope: 404 not yours or unknown, 409 not `completed` yet, 410 result gone (the retargeter keeps it about 60 minutes, and it is erased by a restart or by `isRemove=true`). **Never pass `isRemove=true`**: the retargeter deletes the file after sending it. No credits. No refund lock here (the lock happened at submit). Use only a token from your own submit: an unknown id is passed on to the retargeter without an owner check. Save through a `.part` file as in "Download the result". Dev: only the 404 for an unknown token was run.
+`GET /products/library/retarget/{taskId}/download`. `taskId` is the `taskId` from the retarget submit. Reply is the FBX file itself (`application/octet-stream`, `retarget_{taskId}.fbx`). Failures are HTTP 200 + envelope: 404 not yours or unknown, 409 not `completed` yet, 410 result gone (the result is kept for about a day, and it is gone earlier if an earlier download used `isRemove=true`). **Never pass `isRemove=true`**: the retargeter deletes the file after sending it. No credits. No refund lock here (the lock happened at submit). Use only a token from your own submit: an unknown id is passed on to the retargeter without an owner check. Save through a `.part` file as in "Download the result". Dev: only the 404 for an unknown token was run.
 
 ### Export jobs
 
