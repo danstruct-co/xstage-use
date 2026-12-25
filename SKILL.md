@@ -44,14 +44,13 @@ This file does not repeat call details. Scenarios point to a section of `referen
 - Before "done": job `status` is `succeeded`, then download or confirm it is in the library.
 - Trap: a duration of 30 is a 400 `PARAM_INVALID` (`input.duration`) before any charge. Check limits before quoting anyway, so the user is not shown a price for a run that cannot happen.
 
-### 2. Make a motion from a YouTube or TikTok link (V2M link)
+### 2. The user gives a YouTube or TikTok link (not accepted)
 
 - User says: "Pull the dance from this TikTok."
-- Look up: link must match the allowed hosts (no uppercase scheme, no `music.youtube.com`). You cannot probe the length of a link.
-- Confirm: price, plus the range you will use. Both trims are required, at most 60 s apart. Always set a title. Also ask whether the user has the right to use the video and its choreography, or permission; send `rightsConfirmed: true` only on a yes.
-- Run: quote, run, poll every 30-60 s (reference: V2M (video to motion) > Link).
-- Before "done": `status` `succeeded`, motion downloaded or saved.
-- Trap: a range over 60 s, or no trim, is a 400 before any charge. Pick the 60 s (or less) with the user.
+- Look up: nothing. V2M takes an uploaded video file only, not a link (reference: V2M (video to motion)).
+- Confirm: say that a motion cannot be made from a link, and ask for a video file the user filmed themselves or has the right to use.
+- Run: none. With such a file, scenario 3.
+- Trap: do not download the video from the link, and do not tell the user to.
 
 ### 3. Make a motion from a local video file (V2M file)
 
@@ -67,7 +66,7 @@ This file does not repeat call details. Scenarios point to a section of `referen
 - User says: "Only the girl in the red jacket." / "The one on the left at 0:12."
 - Look up: nothing. The API has no way to pick a person: the largest person in the video is used.
 - Confirm: say that, and offer a different range or a cut of the video where the person is the largest.
-- Run: none unless the user agrees to another range or video (scenario 2 or 3).
+- Run: none unless the user agrees to another range or video (scenario 3).
 - Before "done": the user knows the largest person is used.
 - Trap: do not try fields like `targetBbox`; they are not part of the input. If the job is `failed` with `GEN_TRACK_LOST`, the person was lost in most of the video: shorten the range.
 
