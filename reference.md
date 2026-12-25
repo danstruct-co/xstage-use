@@ -6,7 +6,7 @@ Call shapes, fields, limits and error codes for the Xstage API (`/public/v1`). T
 
 - Read the account: credits, plan, prices, limits.
 - Search the store (details, preview, price, license).
-- Generate motion from text (T2M) or from a video file or YouTube/TikTok link (V2M). Paid.
+- Generate motion from text (T2M) or from a video file (V2M). Paid.
 - Follow jobs, list recent jobs, download results (BVH, FBX, GLB).
 - List saved and purchased motions, delete saved generated motions.
 - List, upload and delete rigged characters, retarget a motion onto one, export a motion file (FBX, Unity .anim, VMD).
@@ -115,7 +115,7 @@ Run refusals (nothing stays charged):
 | 409 | `GEN_LIBRARY_QUOTA_EXCEEDED` | Saved-motion library is full (`limitBytes`, `usedBytes`, `motions`: the biggest saved motions first) | Show the user those motions and ask which to delete; delete it only after a yes (`DELETE /public/v1/motions/{motionRef}`, "Lists and reads"), then run the same quote (new quote if it expired) |
 | 400 | `PARAM_MISSING` (`param` `quoteId`) | Run sent without a quote | Quote first |
 | 400 | `PARAM_INVALID` (`param` `input.<field>`) | An input value is not allowed (for example T2M `duration` outside 0.5 to 10, checked before the quote and before any charge; a quote you already hold stays valid) | Fix the input and ask the user again |
-| 400 | `PARAM_INVALID` with no `param` | On a V2M run: the motion server itself refused the video (for example a link it cannot open). The credits were taken and refunded on the spot, and the quote is spent (410 on the same `quoteId`). An empty or broken request body gives the same answer, with nothing charged and the quote still alive | First check that `$W/run-req.json` is valid JSON (`jq -e . $W/run-req.json`) and fix it if not. Otherwise tell the user; try another video or range with a new quote, and ask again |
+| 400 | `PARAM_INVALID` with no `param` | On a V2M run: the motion server itself refused the video (for example a file it cannot read). The credits were taken and refunded on the spot, and the quote is spent (410 on the same `quoteId`). An empty or broken request body gives the same answer, with nothing charged and the quote still alive | First check that `$W/run-req.json` is valid JSON (`jq -e . $W/run-req.json`) and fix it if not. Otherwise tell the user; try another video or range with a new quote, and ask again |
 | 402 | `INSUFFICIENT_CREDITS` (`required`, `balance`) | Not enough credits | Tell the user the shortfall; do not retry |
 | 429 | `RATE_LIMITED` | The rate limit; the quote is still alive | Wait `Retry-After` seconds, run again once |
 | 429 | `GEN_BUSY` | The motion server cannot take the job now (one V2M per account at a time, a daily cap, or a full queue). No `Retry-After` | Wait a few minutes, get a new quote and ask the user again |
@@ -219,10 +219,10 @@ The PUT answers 200. Allowed files: video `.mp4 .mov .m4v .webm` up to 99 MB (V2
 
 ## V2M (video to motion)
 
-`type` `v2m`. Pass exactly one of a link (`input.url`) or an uploaded file (`input.uploadId`). Fields in `input`:
+`type` `v2m`. The video is an uploaded file only (`input.uploadId`). A link is not accepted: sending `input.url` is 400 `PARAM_INVALID` (`param` `input.url`). Fields in `input`:
 
 - `title`: 1 to 100 characters, required.
-- `trimStart`, `trimEnd`: seconds of the original video, both required, `trimEnd - trimStart` from 0.5 to 60. A longer video needs a range of at most 60 s. For a file: `ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4`. For a link you cannot probe: choose the range and say so.
+- `trimStart`, `trimEnd`: seconds of the original video, both required, `trimEnd - trimStart` from 0.5 to 60. A longer video needs a range of at most 60 s. Length: `ffprobe -v error -show_entries format=duration -of csv=p=0 video.mp4`.
 - `rightsConfirmed`: required, must be `true`. Send it only after the user confirms they have the right to use the video and its choreography, or have permission. Missing: 400 `PARAM_MISSING`; `false`: 400 `PARAM_INVALID` (`param` `input.rightsConfirmed`); nothing is charged either way.
 - `format`: `fbx` or `bvh`, optional (the result file).
 - The largest person in the video is used. There is no way to pick another person.
@@ -231,21 +231,9 @@ The PUT answers 200. Allowed files: video `.mp4 .mov .m4v .webm` up to 99 MB (V2
 jq -n --arg title "$TITLE" --argjson trimStart 0 --argjson trimEnd 20 '{title:$title, trimStart:$trimStart, trimEnd:$trimEnd, rightsConfirmed:true}' > $W/base.json   # rightsConfirmed: only after the user said yes
 ```
 
-### Link
-
-The URL must match `^https?://(www\.|m\.|vm\.|vt\.)?(youtube.com|youtu.be|tiktok.com)/`, case-sensitive: `HTTPS://` is refused, so is `music.youtube.com` (400 `PARAM_INVALID`, `param` `input.url`). Quote and run the same way as T2M, with the `type` `v2m` and this input:
-
-```sh
-jq --arg url "$VIDEO_URL" '. + {url:$url}' $W/base.json > $W/input.json
-jq '{type:"v2m", input:., dryRun:true}' $W/input.json > $W/quote-req.json
-H=$(xs $W/quote.json -X POST "$XSTAGE_API/public/v1/jobs" -H 'Content-Type: application/json' -d @$W/quote-req.json)
-ok $H && jq '{quoteId, cost, free, balanceAfter, expiresAt}' $W/quote.json || fail $H $W/quote.json
-# after the user agrees to the price: the run of "Paid generation flow > 2. Run"
-```
-
 ### File
 
-Upload the file as above, then quote and run with the `uploadId` in place of `url`. The quote reads the uploaded file, so the PUT must be done first (409 `UPLOAD_INCOMPLETE` until then). The run takes the file for the job and uses it up: send it with `--max-time 600`, and a quote for the same `uploadId` after that is 409 `UPLOAD_ALREADY_USED`.
+Upload the file as above, then quote and run with the `uploadId`. The quote reads the uploaded file, so the PUT must be done first (409 `UPLOAD_INCOMPLETE` until then). The run takes the file for the job and uses it up: send it with `--max-time 600`, and a quote for the same `uploadId` after that is 409 `UPLOAD_ALREADY_USED`.
 
 ```sh
 jq --arg id "$UPLOAD_ID" '. + {uploadId:$id}' $W/base.json > $W/input.json
